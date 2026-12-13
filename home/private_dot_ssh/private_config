@@ -1,0 +1,11 @@
+# Put hosts and settings for one computer in ~/.ssh/config.local.
+# This repository does not hold that file.
+Include ~/.ssh/config.local
+
+Host *
+  # macOS: take the key passphrase from the Keychain. Other systems ignore it.
+  IgnoreUnknown UseKeychain
+  UseKeychain yes
+  # Find a dead connection in 3 minutes.
+  ServerAliveInterval 60
+  ServerAliveCountMax 3

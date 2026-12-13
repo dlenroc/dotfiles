@@ -1,0 +1,20 @@
+[init]
+	defaultBranch = main
+[pull]
+	ff = only                 # never create surprise merge commits
+[push]
+	autoSetupRemote = true    # first push creates the remote branch
+[fetch]
+	prune = true              # drop deleted remote branches
+[rebase]
+	autoStash = true          # stash local changes around a rebase
+[diff]
+	algorithm = histogram     # cleaner diffs
+	colorMoved = default      # show moved lines in their own color
+[merge]
+	conflictStyle = zdiff3    # conflicts also show the original text
+[rerere]
+	enabled = true            # reuse recorded conflict resolutions
+
+[include]
+	path = ~/.config/git/config.local

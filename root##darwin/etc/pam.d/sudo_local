@@ -1,0 +1,2 @@
+# sudo accepts Touch ID. macOS keeps this file across updates.
+auth       sufficient     pam_tid.so

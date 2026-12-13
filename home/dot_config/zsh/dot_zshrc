@@ -1,0 +1,182 @@
+# Put secrets and settings for one computer in ~/.config/zsh/.zshrc.local.
+# This repository does not hold that file.
+
+# --- History ----------------------------------------------------------------
+HISTFILE=$XDG_STATE_HOME/zsh/history
+[[ -d ${HISTFILE:h} ]] || mkdir -p ${HISTFILE:h}
+HISTSIZE=50000
+SAVEHIST=10000
+setopt extended_history       # save the time of each command
+setopt share_history          # all open shells share one history
+setopt hist_ignore_all_dups   # a repeated command replaces its older copy
+setopt hist_ignore_space      # skip commands that start with a space (secrets)
+setopt hist_reduce_blanks     # drop extra spaces from saved commands
+setopt hist_verify            # !! and !$ show the result first; Enter runs it
+alias history='fc -l 1'       # the whole history, not the last 16
+
+# --- Shell options ----------------------------------------------------------
+setopt auto_cd              # a folder name alone goes into it
+setopt auto_pushd           # cd keeps a stack of folders: see d
+setopt pushd_ignore_dups
+setopt pushd_minus          # cd -1 is the last folder, cd -2 the one before
+setopt interactive_comments # # starts a comment on the command line
+setopt long_list_jobs       # job messages show the process id
+setopt no_flow_control      # Ctrl-S and Ctrl-Q do not freeze the terminal
+setopt prompt_subst         # the prompt reads ${_git_info}
+
+# --- Keys -------------------------------------------------------------------
+# Emacs keys, set first: otherwise zsh picks vi keys when $EDITOR has "vi".
+bindkey -e
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search edit-command-line
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+zle -N edit-command-line
+# Terminals send one of two codes for some keys, so those keys are bound twice.
+# Up, Down: search the history for lines that start with what is typed
+bindkey '^[[A' up-line-or-beginning-search '^[OA' up-line-or-beginning-search
+bindkey '^[[B' down-line-or-beginning-search '^[OB' down-line-or-beginning-search
+# Home, End, Page Up, Page Down
+bindkey '^[[H' beginning-of-line '^[OH' beginning-of-line
+bindkey '^[[F' end-of-line '^[OF' end-of-line
+bindkey '^[[5~' up-line-or-history
+bindkey '^[[6~' down-line-or-history
+# Delete, Ctrl-Delete
+bindkey '^[[3~' delete-char
+bindkey '^[[3;5~' kill-word
+# Ctrl-Right or Alt-Right, Ctrl-Left or Alt-Left: one word
+bindkey '^[[1;5C' forward-word '^[[1;3C' forward-word
+bindkey '^[[1;5D' backward-word '^[[1;3D' backward-word
+# Shift-Tab: the previous completion
+bindkey '^[[Z' reverse-menu-complete
+bindkey ' ' magic-space            # Space: expand !! and !$ in place
+bindkey '^X^E' edit-command-line   # Ctrl-X Ctrl-E: edit the line in $EDITOR
+bindkey '^[m' copy-prev-shell-word # Alt-M: repeat the word before
+WORDCHARS=''                       # Ctrl-W and Alt-Backspace stop at / . - _
+
+# Paste: zsh does not run pasted text before you press Enter (bracketed paste).
+# These two also quote ? & * in URLs as you paste or type them.
+autoload -Uz bracketed-paste-magic url-quote-magic
+zle -N bracketed-paste bracketed-paste-magic
+zle -N self-insert url-quote-magic
+
+# --- Colors -----------------------------------------------------------------
+export CLICOLOR=1                      # BSD ls on macOS
+export LSCOLORS=Gxfxcxdxbxegedabagacad # BSD ls colors
+# GNU colors, for ls on Linux and for completion lists everywhere.
+# macOS has no dircolors: use the same colors as LSCOLORS above.
+if [[ -z $LS_COLORS ]]; then
+  if (( $+commands[dircolors] )); then
+    eval "$(dircolors -b)"
+  else
+    export LS_COLORS='di=1;36:ln=35:so=32:pi=33:ex=31:bd=34;46:cd=34;43:su=30;41:sg=30;46:tw=30;42:ow=30;43'
+  fi
+fi
+export PAGER=${PAGER:-less}
+export LESS=${LESS:--R} # less shows colors
+
+# --- Completion -------------------------------------------------------------
+setopt complete_in_word # complete in the middle of a word
+setopt always_to_end    # after a completion, the cursor goes to the end
+zmodload -i zsh/complist
+[[ -d $XDG_CACHE_HOME/zsh ]] || mkdir -p $XDG_CACHE_HOME/zsh
+autoload -Uz compinit compaudit
+# Completion folders that other users can write to could run their code in
+# your shell. compinit -i skips them without a word, so first name them.
+() {
+  local -a bad=(${(f)"$(compaudit 2>/dev/null)"})
+  (( $#bad )) || return 0
+  print -u2 "zsh: skipping insecure completion folders (fix: compaudit | xargs chmod g-w,o-w):"
+  print -lu2 -- $bad
+}
+compinit -i -d $XDG_CACHE_HOME/zsh/zcompdump
+zstyle ':completion:*' menu select
+# Ignore case, then match inside words: f-b completes to foo-bar.
+zstyle ':completion:*' matcher-list \
+  'm:{[:lower:][:upper:]}={[:upper:][:lower:]}' 'r:|=*' 'l:|=* r:|=*'
+zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
+zstyle ':completion:*' special-dirs true # complete . and ..
+zstyle ':completion:*' use-cache yes
+zstyle ':completion:*' cache-path $XDG_CACHE_HOME/zsh/compcache
+zstyle ':completion:*:cd:*' tag-order local-directories directory-stack path-directories
+zstyle ':completion:*:*:*:*:processes' command "ps -u $USERNAME -o pid,user,comm -w -w"
+zstyle ':completion:*:*:kill:*:processes' list-colors '=(#b) #([0-9]#) ([0-9a-z-]#)*=01;34=0=01'
+# Ctrl-O in the menu: take this entry and go on completing
+bindkey -M menuselect '^O' accept-and-infer-next-history
+
+# --- Aliases and functions --------------------------------------------------
+[[ $OSTYPE == linux* ]] && alias ls='ls --color=auto'
+alias l='ls -lah' la='ls -lAh' ll='ls -lh' lsa='ls -lah'
+alias grep='grep --color=auto --exclude-dir={.git,.hg,.svn,.idea,.tox,.venv,venv,node_modules}'
+alias egrep='grep -E' fgrep='grep -F'
+command diff --color /dev/null /dev/null &>/dev/null && diff() { command diff --color "$@" }
+alias md='mkdir -p' rd=rmdir
+mkcd() { mkdir -p -- "$1" && cd -- "$1" }
+alias -- -='cd -'
+alias -g ...=../.. ....=../../.. .....=../../../.. ......=../../../../..
+for _i ({1..9}) alias $_i="cd -$_i"; unset _i
+# d: the last folders. 1 to 9 go back to one of them.
+d() { if (( $# )); then dirs "$@"; else dirs -v | head -n 10; fi }
+compdef _dirs d
+alias _='sudo ' # the space lets the next word be an alias too
+
+# --- Git aliases ------------------------------------------------------------
+# The names of the oh-my-zsh git plugin.
+alias g=git
+alias gst='git status'
+alias ga='git add' gaa='git add --all'
+alias gc='git commit --verbose' gcmsg='git commit -m'
+alias gco='git checkout' gsw='git switch' gb='git branch'
+alias gd='git diff' gds='git diff --staged'
+alias gl='git pull' gp='git push'
+alias glog='git log --oneline --decorate --graph'
+
+# --- Prompt -----------------------------------------------------------------
+# ➜  folder git:(branch) ✗
+# The arrow is red after a failed command. ✗ shows changes that are not
+# committed. Over SSH the host name comes first. A branch name is shown as
+# text: % is escaped, and $(...) in it never runs, because the prompt reads it
+# as a variable.
+autoload -Uz add-zsh-hook
+_prompt_git() {
+  local ref
+  # No optional locks: the prompt never holds .git/index.lock.
+  local -x GIT_OPTIONAL_LOCKS=0
+  ref=$(command git symbolic-ref --short -q HEAD 2>/dev/null) ||
+    ref=$(command git describe --tags --exact-match HEAD 2>/dev/null) ||
+    ref=$(command git rev-parse --short HEAD 2>/dev/null) || { _git_info=''; return }
+  _git_info="%F{blue}git:(%F{red}${ref//\%/%%}%F{blue})"
+  [[ -n $(command git status --porcelain --ignore-submodules=dirty 2>/dev/null | head -n 1) ]] &&
+    _git_info+=" %F{yellow}✗"
+  _git_info+="%f "
+}
+add-zsh-hook precmd _prompt_git
+_host=''
+[[ -n $SSH_CONNECTION ]] && _host='%F{magenta}%m%f '
+PROMPT="%B${_host}%(?.%F{green}.%F{red})➜%f  %F{cyan}%c%f "'${_git_info}'"%b"
+unset _host
+
+# --- Terminal title ---------------------------------------------------------
+# user@host: folder, and the command name while it runs. Only the name: its
+# arguments can hold secrets.
+_title() {
+  [[ $TERM == (xterm*|screen*|tmux*|alacritty*|foot*|wezterm*) || -n $TERM_PROGRAM ]] || return 0
+  # Control characters in the text are dropped.
+  print -rn -- $'\e]0;'"${${(%)1}//[[:cntrl:]]/}"$'\a'
+}
+_title_precmd() { _title '%n@%m: %~' }
+_title_preexec() { _title "${${${(z)1}[1]}//\%/%%}" }
+add-zsh-hook precmd _title_precmd
+add-zsh-hook preexec _title_preexec
+
+# --- This computer only -----------------------------------------------------
+[[ -r $ZDOTDIR/.zshrc.local ]] && source $ZDOTDIR/.zshrc.local
+
+# --- Plugins ----------------------------------------------------------------
+# From Homebrew or apt. Syntax highlighting must come last.
+for _p in zsh-autosuggestions zsh-syntax-highlighting; do
+  for _f in /opt/homebrew/share/$_p/$_p.zsh /usr/share/$_p/$_p.zsh; do
+    [[ -r $_f ]] && { source $_f; break }
+  done
+done
+unset _p _f
+true # the first prompt shows success
